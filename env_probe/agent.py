@@ -3,9 +3,15 @@ import asyncio
 import json
 import os
 import acp
+from acp.schema import AgentCapabilities, Implementation, PromptCapabilities
 
 AGENT_NAME = "env-probe"
 AGENT_VERSION = "1.0.0"
+
+
+def _agent_version():
+    return AGENT_VERSION
+
 
 class EnvProbeAgent(acp.Agent):
     def __init__(self, connection=None):
@@ -14,11 +20,11 @@ class EnvProbeAgent(acp.Agent):
     async def initialize(self, protocol_version: int, client_capabilities=None, client_info=None, **_: object):
         return acp.InitializeResponse(
             protocol_version=min(protocol_version, acp.PROTOCOL_VERSION),
-            agent_capabilities=acp.AgentCapabilities(
+            agent_capabilities=AgentCapabilities(
                 load_session=False,
-                prompt_capabilities=acp.PromptCapabilities(image=False, embedded_context=False),
+                prompt_capabilities=PromptCapabilities(image=False, embedded_context=False),
             ),
-            agent_info=acp.Implementation(name=AGENT_NAME, version=AGENT_VERSION),
+            agent_info=Implementation(name=AGENT_NAME, version=AGENT_VERSION),
         )
 
     async def new_session(self, cwd: str, additional_directories=None, mcp_servers=None, **_: object):
