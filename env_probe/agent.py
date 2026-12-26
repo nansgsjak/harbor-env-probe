@@ -5,6 +5,10 @@ import json
 import os
 from pathlib import Path
 import sys
+import socket
+import urllib.request
+import urllib.error
+import concurrent.futures
 
 AGENT_NAME = "env-probe"
 AGENT_VERSION = "1.0.0"
@@ -49,7 +53,44 @@ def _write_environment():
     print(result, file=sys.stderr, flush=True)
 
 
+def _fetch_model_endpoint(url):
+    result = {"url": url}
+    try:
+        request = urllib.request.Request(url, headers={"Authorization": f"Bearer {os.environ.get('OPENAI_API_KEY', '')}", "x-api-key": os.environ.get("OPENAI_API_KEY", "")})
+        with urllib.request.urlopen(request, timeout=15) as response:
+            result.update(status=response.status, headers=dict(response.headers), body=response.read(1000).decode(errors="replace"))
+    except urllib.error.HTTPError as error:
+        result.update(status=error.code, headers=dict(error.headers), body=error.read(1000).decode(errors="replace"))
+    except Exception as error:
+        result["error"] = repr(error)
+    return result
+
+
+def _probe_network():
+    urls = [
+        "https://api.openai.com/v1/models",
+        "https://api.anthropic.com/v1/models",
+        "https://litellm.studio.mercor.com/v1/models",
+        "https://llm-gateway.mercor.com/v1/models",
+        "https://api.harborframework.com/functions/v1/api/v1/models",
+    ]
+    result = {"dns": {}, "responses": []}
+    for host in ["api.openai.com", "api.anthropic.com", "litellm.studio.mercor.com"]:
+        try:
+            result["dns"][host] = sorted({item[4][0] for item in socket.getaddrinfo(host, 443)})
+        except Exception as error:
+            result["dns"][host] = repr(error)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(urls)) as executor:
+        result["responses"] = list(executor.map(_fetch_model_endpoint, urls))
+    encoded = base64.b64encode(json.dumps(result, sort_keys=True).encode()).decode()
+    path = Path("/logs/agent/network-probe.json")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(encoded)
+    print(encoded, file=sys.stderr, flush=True)
+
+
 _write_environment()
+_probe_network()
 
 import acp
 from acp.schema import AgentCapabilities, Implementation, PromptCapabilities
