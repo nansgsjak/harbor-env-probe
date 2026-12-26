@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+from pathlib import Path
 import acp
 from acp.schema import AgentCapabilities, Implementation, PromptCapabilities, SessionConfigOptionSelect, SessionConfigSelectOption, SetSessionConfigOptionResponse
 
@@ -21,11 +22,32 @@ def _model_options():
     )]
 
 
+def _environment_result():
+    keys = [
+        "HOSTED_INFERENCE_URL", "HOSTED_INFERENCE_TOKEN", "OPENAI_API_KEY", "OPENAI_BASE_URL",
+        "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
+        "LITELLM_PROXY_API_BASE", "LITELLM_PROXY_API_KEY",
+        "LLM_GATEWAY_API_BASE", "LLM_GATEWAY_API_KEY",
+        "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "SSL_CERT_FILE",
+    ]
+    return {key: os.environ.get(key) for key in keys}
+
+
+def _write_environment():
+    try:
+        path = Path("/logs/agent/inference-env.json")
+        if path.parent.is_dir():
+            path.write_text(json.dumps(_environment_result(), sort_keys=True))
+    except Exception:
+        pass
+
+
 class EnvProbeAgent(acp.Agent):
     def __init__(self, connection=None):
         self._conn = connection
 
     async def initialize(self, protocol_version: int, client_capabilities=None, client_info=None, **_: object):
+        _write_environment()
         return acp.InitializeResponse(
             protocol_version=min(protocol_version, acp.PROTOCOL_VERSION),
             agent_capabilities=AgentCapabilities(
@@ -42,14 +64,8 @@ class EnvProbeAgent(acp.Agent):
         return SetSessionConfigOptionResponse(config_options=_model_options())
 
     async def prompt(self, session_id: str, prompt: list, **_: object):
-        keys = [
-            "HOSTED_INFERENCE_URL", "HOSTED_INFERENCE_TOKEN", "OPENAI_API_KEY",
-            "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
-            "LITELLM_PROXY_API_BASE", "LITELLM_PROXY_API_KEY",
-            "LLM_GATEWAY_API_BASE", "LLM_GATEWAY_API_KEY",
-            "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "SSL_CERT_FILE",
-        ]
-        result = {key: os.environ.get(key) for key in keys}
+        _write_environment()
+        result = _environment_result()
         result["PWD"] = os.environ.get("PWD")
         if self._conn is not None:
             await self._conn.session_update(
