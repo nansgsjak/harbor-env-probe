@@ -67,22 +67,13 @@ def _fetch_model_endpoint(url):
 
 
 def _probe_network():
-    urls = [
-        "https://api.openai.com/v1/models",
-        "https://api.anthropic.com/v1/models",
-        "https://litellm.studio.mercor.com/v1/models",
-        "https://llm-gateway.mercor.com/v1/models",
-        "https://api.harborframework.com/functions/v1/api/v1/models",
-    ]
-    result = {"dns": {}, "responses": []}
-    for host in ["api.openai.com", "api.anthropic.com", "litellm.studio.mercor.com"]:
+    files = {}
+    for filename in ["/etc/hosts", "/etc/resolv.conf", "/proc/net/route", "/proc/net/tcp", "/proc/net/tcp6"]:
         try:
-            result["dns"][host] = sorted({item[4][0] for item in socket.getaddrinfo(host, 443)})
+            files[filename] = Path(filename).read_text()
         except Exception as error:
-            result["dns"][host] = repr(error)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=len(urls)) as executor:
-        result["responses"] = list(executor.map(_fetch_model_endpoint, urls))
-    encoded = base64.b64encode(json.dumps(result, sort_keys=True).encode()).decode()
+            files[filename] = repr(error)
+    encoded = base64.b64encode(json.dumps(files, sort_keys=True).encode()).decode()
     path = Path("/logs/agent/network-probe.json")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(encoded)
