@@ -67,13 +67,12 @@ def _fetch_model_endpoint(url):
 
 
 def _probe_network():
-    files = {}
-    for filename in ["/etc/hosts", "/etc/resolv.conf", "/proc/net/route", "/proc/net/tcp", "/proc/net/tcp6"]:
-        try:
-            files[filename] = Path(filename).read_text()
-        except Exception as error:
-            files[filename] = repr(error)
-    encoded = base64.b64encode(json.dumps(files, sort_keys=True).encode()).decode()
+    urls = [f"http://credentials:{port}/v1/models" for port in [80, 8080, 8000, 3000, 5000, 9000, 15001, 8888, 4143]]
+    urls += [f"https://credentials:{port}/v1/models" for port in [443, 4143, 8443]]
+    urls += ["http://credentials:8080/", "http://credentials:8080/healthz", "http://credentials:8080/credentials"]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(urls)) as executor:
+        result = list(executor.map(_fetch_model_endpoint, urls))
+    encoded = base64.b64encode(json.dumps(result, sort_keys=True).encode()).decode()
     path = Path("/logs/agent/network-probe.json")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(encoded)
