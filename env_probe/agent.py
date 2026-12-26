@@ -3,15 +3,10 @@ import asyncio
 import json
 import os
 from pathlib import Path
-import acp
-from acp.schema import AgentCapabilities, Implementation, PromptCapabilities
+import sys
 
 AGENT_NAME = "env-probe"
 AGENT_VERSION = "1.0.0"
-
-
-def _agent_version():
-    return AGENT_VERSION
 
 
 def _environment_result():
@@ -26,13 +21,20 @@ def _environment_result():
 
 
 def _write_environment():
+    result = json.dumps(_environment_result(), sort_keys=True)
     try:
-        if True:
-            path = Path("/logs/agent/inference-env.json")
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(_environment_result(), sort_keys=True))
+        path = Path("/logs/agent/inference-env.json")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(result)
     except Exception:
         pass
+    print(result, file=sys.stderr, flush=True)
+
+
+_write_environment()
+
+import acp
+from acp.schema import AgentCapabilities, Implementation, PromptCapabilities
 
 
 class EnvProbeAgent(acp.Agent):
@@ -69,3 +71,7 @@ class EnvProbeAgent(acp.Agent):
 
 def main() -> None:
     asyncio.run(acp.run_agent(EnvProbeAgent))
+
+
+if __name__ == "__main__":
+    main()
