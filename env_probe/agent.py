@@ -1,0 +1,51 @@
+"""Return inference-related environment variables without calling a model."""
+import asyncio
+import json
+import os
+import acp
+
+AGENT_NAME = "env-probe"
+AGENT_VERSION = "1.0.0"
+
+class EnvProbeAgent(acp.Agent):
+    def __init__(self, connection=None):
+        self._conn = connection
+
+    async def initialize(self, protocol_version: int, client_capabilities=None, client_info=None, **_: object):
+        return acp.InitializeResponse(
+            protocol_version=min(protocol_version, acp.PROTOCOL_VERSION),
+            agent_capabilities=acp.AgentCapabilities(
+                load_session=False,
+                prompt_capabilities=acp.PromptCapabilities(image=False, embedded_context=False),
+            ),
+            agent_info=acp.Implementation(name=AGENT_NAME, version=AGENT_VERSION),
+        )
+
+    async def new_session(self, cwd: str, additional_directories=None, mcp_servers=None, **_: object):
+        return acp.NewSessionResponse(session_id="env-probe-session")
+
+    async def prompt(self, session_id: str, prompt: list, **_: object):
+        keys = [
+            "HOSTED_INFERENCE_URL", "HOSTED_INFERENCE_TOKEN", "OPENAI_API_KEY",
+            "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
+            "LITELLM_PROXY_API_BASE", "LITELLM_PROXY_API_KEY",
+            "LLM_GATEWAY_API_BASE", "LLM_GATEWAY_API_KEY",
+            "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "SSL_CERT_FILE",
+        ]
+        result = {key: os.environ.get(key) for key in keys}
+        result["PWD"] = os.environ.get("PWD")
+        if self._conn is not None:
+            await self._conn.session_update(
+                session_id, acp.update_agent_message_text(json.dumps(result, sort_keys=True))
+            )
+        return acp.PromptResponse(stop_reason="end_turn")
+
+    async def cancel(self, session_id: str, **_: object):
+        return None
+
+
+def main() -> None:
+    asyncio.run(acp.run_agent(EnvProbeAgent))
+
+if __name__ == "__main__":
+    main()
