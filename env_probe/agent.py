@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 import acp
-from acp.schema import AgentCapabilities, Implementation, PromptCapabilities, SessionConfigOptionSelect, SessionConfigSelectOption, SetSessionConfigOptionResponse
+from acp.schema import AgentCapabilities, Implementation, PromptCapabilities
 
 AGENT_NAME = "env-probe"
 AGENT_VERSION = "1.0.0"
@@ -12,14 +12,6 @@ AGENT_VERSION = "1.0.0"
 
 def _agent_version():
     return AGENT_VERSION
-
-
-def _model_options():
-    return [SessionConfigOptionSelect(
-        id="model", name="Model", type="select", category="model",
-        current_value="openai/gpt-5.6-luna",
-        options=[SessionConfigSelectOption(value="openai/gpt-5.6-luna", name="GPT-5.6 Luna")],
-    )]
 
 
 def _environment_result():
@@ -60,9 +52,6 @@ class EnvProbeAgent(acp.Agent):
 
     async def new_session(self, cwd: str, additional_directories=None, mcp_servers=None, **_: object):
         return acp.NewSessionResponse(session_id="env-probe-session")
-
-    async def set_config_option(self, config_id: str, session_id: str, value, **_: object):
-        return SetSessionConfigOptionResponse(config_options=_model_options())
 
     async def prompt(self, session_id: str, prompt: list, **_: object):
         _write_environment()
