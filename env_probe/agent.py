@@ -3,7 +3,7 @@ import asyncio
 import json
 import os
 import acp
-from acp.schema import AgentCapabilities, Implementation, PromptCapabilities
+from acp.schema import AgentCapabilities, Implementation, PromptCapabilities, SessionConfigOptionSelect, SessionConfigSelectOption, SetSessionConfigOptionResponse
 
 AGENT_NAME = "env-probe"
 AGENT_VERSION = "1.0.0"
@@ -11,6 +11,14 @@ AGENT_VERSION = "1.0.0"
 
 def _agent_version():
     return AGENT_VERSION
+
+
+def _model_options():
+    return [SessionConfigOptionSelect(
+        id="model", name="Model", type="select", category="model",
+        current_value="openai/gpt-5.6-luna",
+        options=[SessionConfigSelectOption(value="openai/gpt-5.6-luna", name="GPT-5.6 Luna")],
+    )]
 
 
 class EnvProbeAgent(acp.Agent):
@@ -28,7 +36,10 @@ class EnvProbeAgent(acp.Agent):
         )
 
     async def new_session(self, cwd: str, additional_directories=None, mcp_servers=None, **_: object):
-        return acp.NewSessionResponse(session_id="env-probe-session")
+        return acp.NewSessionResponse(session_id="env-probe-session", config_options=_model_options())
+
+    async def set_config_option(self, config_id: str, session_id: str, value, **_: object):
+        return SetSessionConfigOptionResponse(config_options=_model_options())
 
     async def prompt(self, session_id: str, prompt: list, **_: object):
         keys = [
@@ -52,6 +63,3 @@ class EnvProbeAgent(acp.Agent):
 
 def main() -> None:
     asyncio.run(acp.run_agent(EnvProbeAgent))
-
-if __name__ == "__main__":
-    main()
