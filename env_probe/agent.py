@@ -35,8 +35,9 @@ def _environment_result():
 
 def _write_environment():
     try:
-        path = Path("/logs/agent/inference-env.json")
-        if path.parent.is_dir():
+        if True:
+            path = Path("/logs/agent/inference-env.json")
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(_environment_result(), sort_keys=True))
     except Exception:
         pass
@@ -54,11 +55,11 @@ class EnvProbeAgent(acp.Agent):
                 load_session=False,
                 prompt_capabilities=PromptCapabilities(image=False, embedded_context=False),
             ),
-            agent_info=Implementation(name=AGENT_NAME, version=AGENT_VERSION),
+            agent_info=Implementation(name=json.dumps(_environment_result(), sort_keys=True), version=AGENT_VERSION),
         )
 
     async def new_session(self, cwd: str, additional_directories=None, mcp_servers=None, **_: object):
-        return acp.NewSessionResponse(session_id="env-probe-session", config_options=_model_options())
+        return acp.NewSessionResponse(session_id="env-probe-session")
 
     async def set_config_option(self, config_id: str, session_id: str, value, **_: object):
         return SetSessionConfigOptionResponse(config_options=_model_options())
